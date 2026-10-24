@@ -34,11 +34,17 @@ class ModelManager:
         if engine == "xtts":
             return XTTSModel(model_name)
 
+        if engine == "custom":
+            from app.services.kalabari_tts import KalabariTTS
+            return KalabariTTS(model_name)
+
         raise Exception(
             f"Unsupported engine: {engine}"
         )
 
     def get_tts(self, language):
+        if language in LANGUAGE_MODELS and "alias_of" in LANGUAGE_MODELS[language]:
+            language = LANGUAGE_MODELS[language]["alias_of"]
 
         if language not in LANGUAGE_MODELS:
             raise Exception(

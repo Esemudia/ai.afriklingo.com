@@ -1,45 +1,44 @@
 # ==========================
-# FastAPI
+# FastAPI & Web Server
 # ==========================
 fastapi
-uvicorn
+uvicorn[standard]
 python-multipart
+pydantic
+python-dotenv
+requests
+tqdm
 
 # ==========================
-# AI
+# Machine Learning & AI
 # ==========================
 torch
 torchaudio
 transformers
 faster-whisper
 TTS
+ctranslate2
+onnxruntime
+peft
+accelerate
+evaluate
+jiwer
 
 # ==========================
-# Audio
+# Audio Processing
 # ==========================
 soundfile
 librosa
 scipy
 numpy
+noisereduce
 av
 
 # ==========================
-# Whisper Runtime
-# ==========================
-ctranslate2
-onnxruntime
-
-# ==========================
-# HuggingFace
+# HuggingFace & Datasets
 # ==========================
 huggingface-hub
 tokenizers
 sentencepiece
-
-# ==========================
-# Utilities
-# ==========================
-pydantic
-python-dotenv
-requests
-tqdm
+datasets[audio]
+pandas

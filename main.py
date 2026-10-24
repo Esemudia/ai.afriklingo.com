@@ -1,24 +1,5 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from app.main import app
 
-app = FastAPI(
-    title="AfrikLingo AI",
-    version="1.0.0"
-)
-
-# Allow CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-@app.get("/")
-async def root():
-    return {
-        "status": "running",
-        "message": "AfrikLingo AI is ready 🚀"
-    }
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app.main:app", host="0.0.0.0", port=7000, reload=True)

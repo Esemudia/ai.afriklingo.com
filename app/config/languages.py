@@ -1,259 +1,282 @@
-LANGUAGE_MODELS = {
 
-    # ======================================
-    # ENGLISH
-    # ======================================
+TRANSLATION_MODEL = "facebook/nllb-200-distilled-600M"
+
+WHISPER = "large-v3"
+MMS_ASR = "facebook/mms-1b-all"
+
+LANGUAGE_MODELS = {
     "en": {
         "name": "English",
         "providers": [
             {
                 "engine": "coqui",
-                "model": "tts_models/en/ljspeech/tacotron2-DDC"
+                "model": "tts_models/en/ljspeech/tacotron2-DDC",
             }
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "en",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "eng_Latn",
     },
 
-    # ======================================
-    # SWAHILI
-    # ======================================
     "sw": {
         "name": "Swahili",
         "providers": [
-            {
-                "engine": "huggingface",
-                "model": "facebook/mms-tts-swh"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-swh"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "sw",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "swh_Latn",
     },
 
-    # ======================================
-    # AMHARIC
-    # ======================================
     "am": {
         "name": "Amharic",
         "providers": [
-            {
-                "engine": "huggingface",
-                "model": "facebook/mms-tts-amh"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-amh"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "am",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "amh_Ethi",
     },
 
-    # ======================================
-    # YORUBA
-    # ======================================
     "yo": {
         "name": "Yoruba",
         "providers": [
-            {
-                "engine": "azure",
-                "model": "yo-NG-Neural"
-            },
-            {
-                "engine": "xtts",
-                "model": "afriklingo/yoruba-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-yor"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "yo",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "yor_Latn",
     },
 
-    # ======================================
-    # HAUSA
-    # ======================================
     "ha": {
         "name": "Hausa",
         "providers": [
-            {
-                "engine": "azure",
-                "model": "ha-NG-Neural"
-            },
-            {
-                "engine": "xtts",
-                "model": "afriklingo/hausa-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-hau"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "ha",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "hau_Latn",
     },
 
-    # ======================================
-    # ZULU
-    # ======================================
     "zu": {
         "name": "Zulu",
         "providers": [
-            {
-                "engine": "azure",
-                "model": "zu-ZA-Neural"
-            },
-            {
-                "engine": "xtts",
-                "model": "afriklingo/zulu-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-zul"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "zul",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "zul_Latn",
     },
 
-    # ======================================
-    # XHOSA
-    # ======================================
     "xh": {
         "name": "Xhosa",
         "providers": [
-            {
-                "engine": "azure",
-                "model": "xh-ZA-Neural"
-            },
-            {
-                "engine": "xtts",
-                "model": "afriklingo/xhosa-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-xho"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "xho",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "xho_Latn",
     },
 
-    # ======================================
-    # IGBO
-    # ======================================
     "ig": {
         "name": "Igbo",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/igbo-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-ibo"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "ibo",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "ibo_Latn",
     },
 
-    # ======================================
-    # SOMALI
-    # ======================================
     "so": {
         "name": "Somali",
         "providers": [
-            {
-                "engine": "google",
-                "model": "so-SO-Standard-A"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-som"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "so",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "som_Latn",
     },
 
-    # ======================================
-    # KINYARWANDA
-    # ======================================
     "rw": {
         "name": "Kinyarwanda",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/kinyarwanda-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-kin"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "kin",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "kin_Latn",
     },
 
-    # ======================================
-    # LUGANDA
-    # ======================================
     "lg": {
         "name": "Luganda",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/luganda-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-lug"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "lug",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "lug_Latn",
     },
 
-    # ======================================
-    # SHONA
-    # ======================================
     "sn": {
         "name": "Shona",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/shona-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-sna"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "sn",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "sna_Latn",
     },
 
-    # ======================================
-    # TWI
-    # ======================================
     "tw": {
         "name": "Twi",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/twi-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-twi"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "twi",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "twi_Latn",
     },
 
-    # ======================================
-    # EWE
-    # ======================================
     "ee": {
         "name": "Ewe",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/ewe-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-ewe"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "ewe",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "ewe_Latn",
     },
 
-    # ======================================
-    # WOLOF
-    # ======================================
     "wo": {
         "name": "Wolof",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/wolof-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-wol"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
+        "stt_engine": "mms",
+        "stt_model": MMS_ASR,
+        "stt_language": "wol",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "wol_Latn",
     },
 
-    # ======================================
-    # LINGALA
-    # ======================================
     "ln": {
         "name": "Lingala",
         "providers": [
-            {
-                "engine": "xtts",
-                "model": "afriklingo/lingala-xtts-v1"
-            }
+            {"engine": "huggingface", "model": "facebook/mms-tts-lin"}
         ],
-        "stt_model": "large-v3",
-        "translation_model": "facebook/nllb-200-distilled-600M"
-    }
+        "stt_engine": "whisper",
+        "stt_model": WHISPER,
+        "stt_language": "ln",
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "lin_Latn",
+    },
 
+    "pcm": {
+        "name": "Nigerian Pidgin",
+        "providers": [
+            {
+                "engine": "custom",
+                "model": "afriklingo/nigerian-pidgin-tts-v1",
+                "status": "CUSTOM_MODEL_REQUIRED",
+            },
+            {
+                "engine": "azure",
+                "model": "en-NG-AbeoNeural",
+                "fallback": True,
+                "status": "VERIFY_VOICE_AVAILABILITY",
+            },
+        ],
+        "stt_engine": "custom",
+        "stt_model": "afriklingo/nigerian-pidgin-stt-v1",
+        "stt_language": "pcm",
+        "stt_fallback": {
+            "engine": "whisper",
+            "model": WHISPER,
+            "language": None,
+        },
+        "translation_model": None,
+        "translation_language": None,
+        "translation_status": "CUSTOM_MODEL_REQUIRED",
+    },
+
+    "kbo": {
+        "name": "Kalabari",
+        "providers": [
+            {
+                "engine": "custom",
+                "model": "models/kalabari_tts",
+            },
+            {
+                "engine": "huggingface",
+                "model": "facebook/mms-tts-ijo",
+                "fallback": True,
+            },
+        ],
+        "stt_engine": "custom",
+        "stt_model": "models/kalabari_stt",
+        "stt_language": None,
+        "stt_fallback": {
+            "engine": "whisper",
+            "model": "small",
+            "language": None,
+        },
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "kbo_Latn",
+    },
+
+    "kalabari": {
+        "name": "Kalabari",
+        "alias_of": "kbo",
+        "providers": [
+            {
+                "engine": "custom",
+                "model": "models/kalabari_tts",
+            },
+            {
+                "engine": "huggingface",
+                "model": "facebook/mms-tts-ijo",
+                "fallback": True,
+            },
+        ],
+        "stt_engine": "custom",
+        "stt_model": "models/kalabari_stt",
+        "stt_language": None,
+        "stt_fallback": {
+            "engine": "whisper",
+            "model": "small",
+            "language": None,
+        },
+        "translation_model": TRANSLATION_MODEL,
+        "translation_language": "kbo_Latn",
+    },
 }
+

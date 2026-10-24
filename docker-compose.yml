@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  afriklingo-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: afriklingo-ai
+    restart: always
+    ports:
+      - "7000:7000"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=7000
+      - STT_DEVICE=cpu
+      - STT_COMPUTE_TYPE=int8
+      - TTS_DEVICE=cpu
+      - TRANSLATION_DEVICE=cpu
+      - STT_CPU_THREADS=4
+      - OMP_NUM_THREADS=4
+      - KALABARI_STT_MODEL=/app/models/kalabari_stt
+      - KALABARI_TTS_MODEL=/app/models/kalabari_tts
+      - KALABARI_TRANSLATION_MODEL=/app/models/kalabari_translation
+    volumes:
+      - ./audio:/app/audio
+      - ./video:/app/video
+      - ./models:/app/models
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 8G
+        reservations:
+          cpus: '2.0'
+          memory: 4G

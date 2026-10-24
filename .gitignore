@@ -29,3 +29,7 @@ __pycache__/
 # Build
 dist/
 build/
+
+# Media generated files
+video/
+audio/
