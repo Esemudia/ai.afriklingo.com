@@ -11,10 +11,21 @@ from app.animation.cartoon_renderer import (
     CHARACTER_RENDERERS,
     render_frame,
 )
-from app.animation.story_pipeline import create_animated_story, get_sample_story
-from app.animation.story_schema import AnimatedStory, StoryPreviewRequest
+from app.animation.story_pipeline import (
+    create_animated_story,
+    create_animated_story_from_content,
+    generate_dynamic_story,
+    get_sample_story,
+)
+from app.animation.story_schema import (
+    AnimatedStory,
+    StoryFromTextRequest,
+    StoryGenerationPromptRequest,
+    StoryPreviewRequest,
+)
 from app.config.languages import LANGUAGE_MODELS
 from app.services.model_manager import model_manager
+
 
 router = APIRouter(
     prefix="/animation",
@@ -123,6 +134,14 @@ def get_animation_options():
             "point",
             "idle",
         ],
+        "suggested_topics": [
+            "clever tortoise and rooster folklore",
+            "savanna safari and simba",
+            "vibrant market day",
+            "village festival and drumming",
+            "friendship and kindness",
+            "classroom and learning",
+        ],
         "languages": _get_formatted_languages(),
     }
 
@@ -148,10 +167,9 @@ def preview_frame(request: StoryPreviewRequest):
 # STORY GENERATION ENDPOINTS
 # ==============================================================================
 
-# @router.post("/story")
 @router.post("/create")
 def create_story(story: AnimatedStory):
-    """Generates a full animated cartoon story MP4 with voice narration and subtitles."""
+    """Generates a full animated cartoon story MP4 with voice narration and audio-following subtitles."""
     try:
         metadata = create_animated_story(
             story=story,
@@ -167,11 +185,66 @@ def create_story(story: AnimatedStory):
         raise HTTPException(status_code=500, detail=f"Story generation failed: {e}")
 
 
+@router.post("/generate")
+def generate_story_from_prompt(request: StoryGenerationPromptRequest):
+    """
+    Dynamically generates a full multi-scene animated cartoon story from a topic/prompt,
+    localized in the requested African language with dynamic scenes, characters, and audio-following subtitles.
+    """
+    try:
+        story = generate_dynamic_story(request)
+        metadata = create_animated_story(
+            story=story,
+            model_manager=model_manager,
+            output_dir=str(STORIES_DIR),
+        )
+        lang_name = LANGUAGE_MODELS.get(story.language, {}).get("name", story.language)
+        return {
+            "success": True,
+            "message": f"Story '{story.title}' dynamically created in {lang_name}!",
+            "story": metadata,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Dynamic story generation failed: {e}")
+
+
+@router.post("/from-text")
+def create_story_from_text(request: StoryFromTextRequest):
+    """
+    Generates a full multi-scene animated cartoon story directly from raw text content.
+    Automatically parses scenes, infers backgrounds, characters, actions, and educational vocabulary badges.
+    """
+    try:
+        metadata = create_animated_story_from_content(
+            content=request.content,
+            language=request.language,
+            title=request.title,
+            character=request.character,
+            story_id=request.story_id,
+            model_manager=model_manager,
+            output_dir=str(STORIES_DIR),
+            fps=request.fps,
+            width=request.width,
+            height=request.height,
+            theme=request.theme,
+            background_music=request.background_music,
+            music_volume=request.music_volume,
+        )
+        return {
+            "success": True,
+            "message": f"Story created successfully from text in '{request.language}'!",
+            "story": metadata,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate story from text: {e}")
+
+
 @router.post("/sample")
 def create_sample(
     language: str = Query("sw", description="Language code from config/languages.py (e.g. sw, yo, ha, zu, ig, am, en)"),
+    topic: Optional[str] = Query(None, description="Optional story topic (e.g. 'clever tortoise', 'market day', 'savanna')"),
 ):
-    """Instantly creates a sample animated story in the chosen language."""
+    """Instantly creates a dynamic sample animated story in the chosen language."""
     lang_code = language.strip().lower()
     if lang_code not in LANGUAGE_MODELS:
         valid_keys = ", ".join(sorted(LANGUAGE_MODELS.keys()))
@@ -181,7 +254,7 @@ def create_sample(
         )
 
     try:
-        sample_story = get_sample_story(lang_code)
+        sample_story = get_sample_story(lang_code, topic=topic)
         metadata = create_animated_story(
             story=sample_story,
             model_manager=model_manager,
@@ -195,6 +268,7 @@ def create_sample(
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Sample story creation failed: {e}")
+
 
 
 # ==============================================================================
@@ -231,20 +305,34 @@ def list_stories(
 
 
 @router.get("/stories/{story_id}/video")
-# @router.get("/stories/{language}/{story_id}/video")
+@router.get("/stories/{language}/{story_id}/video")
 def get_story_video(story_id: str, language: Optional[str] = None):
     """Streams the animated story MP4 video file directly."""
     return _get_story_media(story_id, "story.mp4", "video/mp4", language=language)
 
 
-# @router.get("/stories/{story_id}/thumbnail")
+@router.get("/stories/{story_id}/thumbnail")
 @router.get("/stories/{language}/{story_id}/thumbnail")
 def get_story_thumbnail(story_id: str, language: Optional[str] = None):
     """Serves the story thumbnail PNG image."""
     return _get_story_media(story_id, "thumbnail.png", "image/png", language=language)
 
 
-# @router.get("/stories/{story_id}")
+@router.get("/stories/{story_id}/subtitles.vtt")
+@router.get("/stories/{language}/{story_id}/subtitles.vtt")
+def get_story_vtt_subtitles(story_id: str, language: Optional[str] = None):
+    """Streams the WebVTT subtitle track file for video players."""
+    return _get_story_media(story_id, "subtitles.vtt", "text/vtt", language=language)
+
+
+@router.get("/stories/{story_id}/subtitles.srt")
+@router.get("/stories/{language}/{story_id}/subtitles.srt")
+def get_story_srt_subtitles(story_id: str, language: Optional[str] = None):
+    """Streams the SubRip (SRT) subtitle file for video players."""
+    return _get_story_media(story_id, "subtitles.srt", "text/plain", language=language)
+
+
+@router.get("/stories/{story_id}")
 @router.get("/stories/{language}/{story_id}")
 def get_story(story_id: str, language: Optional[str] = None):
     """Retrieves full metadata for a specific story ID."""
@@ -258,3 +346,4 @@ def get_story(story_id: str, language: Optional[str] = None):
         raise HTTPException(status_code=500, detail=f"Error reading metadata for story '{story_id}'.")
 
     return meta
+
