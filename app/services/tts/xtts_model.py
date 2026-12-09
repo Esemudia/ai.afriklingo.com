@@ -1,68 +1,290 @@
 import os
-from TTS.api import TTS
+import re
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+import soundfile as sf
+import torch
+
 from app.services.tts.base import BaseTTSModel
+
+
+_AUDIO_EXTENSIONS = (".wav", ".mp3", ".flac", ".ogg", ".m4a")
+
+
+def _resolve_device(device: str) -> str:
+    if device == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        return "cpu"
+    return device
+
+
+def _find_checkpoint_file(model_dir: Path) -> Path:
+    preferred = [
+        model_dir / "model.pth",
+        model_dir / "best_model.pth",
+    ]
+    for candidate in preferred:
+        if candidate.is_file():
+            return candidate
+
+    ignored = {"dvae.pth", "mel_stats.pth", "speakers_xtts.pth"}
+    pth_files = sorted(
+        p for p in model_dir.glob("*.pth") if p.name not in ignored
+    )
+    if pth_files:
+        return pth_files[0]
+
+    raise FileNotFoundError(
+        f"No XTTS model checkpoint (.pth) found in '{model_dir}'."
+    )
+
+
+def _find_reference_audio(
+    model_dir: Path,
+    speaker_wav: Optional[str] = None,
+) -> Path:
+    if speaker_wav:
+        ref = Path(speaker_wav)
+        if not ref.is_absolute():
+            candidate = model_dir / ref
+            if candidate.is_file():
+                return candidate
+        if ref.is_file():
+            return ref
+        raise FileNotFoundError(
+            f"Configured XTTS speaker_wav not found: '{speaker_wav}'"
+        )
+
+    samples_dir = model_dir / "samples"
+    search_dirs = [samples_dir, model_dir] if samples_dir.is_dir() else [model_dir]
+
+    candidates = []
+    for directory in search_dirs:
+        for path in sorted(directory.rglob("*")):
+            if path.is_file() and path.suffix.lower() in _AUDIO_EXTENSIONS:
+                candidates.append(path)
+
+    if not candidates:
+        raise FileNotFoundError(
+            f"No reference speaker audio found in '{model_dir}'. "
+            "Provide 'speaker_wav' in the provider configuration."
+        )
+
+    # Prefer original / reference clips over generated sample outputs.
+    for path in candidates:
+        lower = path.name.lower()
+        if "original" in lower or "ref" in lower:
+            return path
+
+    return candidates[0]
 
 
 class XTTSModel(BaseTTSModel):
 
-    def __init__(self, model_name):
-        # Auto-accept Coqui TOS to prevent blocking
+    SAMPLE_RATE = 24000
+
+    def __init__(
+        self,
+        model_name: str,
+        language: str = "en",
+        speaker_wav: Optional[str] = None,
+        device: str = "auto",
+        temperature: float = 0.3,
+        length_penalty: float = 1.0,
+        repetition_penalty: float = 5.0,
+        top_k: int = 30,
+        top_p: float = 0.85,
+    ):
         os.environ["COQUI_TOS_AGREED"] = "1"
+
         self.model_name = model_name
+        self.language = language
+        self.speaker_wav = speaker_wav
+        self.device = _resolve_device(device)
+        self.temperature = float(temperature)
+        self.length_penalty = float(length_penalty)
+        self.repetition_penalty = float(repetition_penalty)
+        self.top_k = int(top_k)
+        self.top_p = float(top_p)
+
+        self.tts = None
+        self.model = None
+        self.gpt_cond_latent = None
+        self.speaker_embedding = None
+
+        if model_name.startswith("tts_models/"):
+            self._load_coqui_registry_model(model_name)
+        else:
+            self._load_hf_or_local_xtts(model_name)
+
+    def _load_coqui_registry_model(self, model_name: str) -> None:
+        from TTS.api import TTS
+
+        print(f"Loading Coqui registry XTTS model: {model_name}")
+        self.tts = TTS(model_name)
+        if hasattr(self.tts, "to"):
+            self.tts.to(self.device)
+        print(f"Coqui XTTS model loaded: {model_name}")
+
+    def _load_hf_or_local_xtts(self, model_name: str) -> None:
+        from huggingface_hub import snapshot_download
+        from TTS.tts.configs.xtts_config import XttsConfig
+        from TTS.tts.models.xtts import Xtts
+
+        print(f"Loading Hugging Face XTTS-v2 model: {model_name}")
+
+        local_path = Path(model_name)
+        if local_path.is_dir():
+            model_dir = local_path
+        else:
+            model_dir = Path(snapshot_download(repo_id=model_name))
+
+        config_path = model_dir / "config.json"
+        if not config_path.is_file():
+            raise FileNotFoundError(
+                f"XTTS config.json not found in '{model_dir}'."
+            )
+
+        checkpoint_path = _find_checkpoint_file(model_dir)
+        vocab_path = model_dir / "vocab.json"
+        if not vocab_path.is_file():
+            raise FileNotFoundError(
+                f"XTTS vocab.json not found in '{model_dir}'."
+            )
+
+        config = XttsConfig()
+        config.load_json(str(config_path))
+
+        model = Xtts(config)
+        model.load_checkpoint(
+            config,
+            checkpoint_dir=str(model_dir),
+            checkpoint_path=str(checkpoint_path),
+            vocab_path=str(vocab_path),
+            eval=True,
+            use_deepspeed=False,
+        )
+        model.to(self.device)
+        model.eval()
+
+        # Coqui's built-in VoiceBpeTokenizer.preprocess_text only whitelists
+        # XTTS-v2's original 17 languages. Fine-tuned checkpoints with custom
+        # language tags (e.g. [ig] for Igbo) need a text-cleaner fallback.
+        orig_preprocess = model.tokenizer.preprocess_text
+
+        def _safe_preprocess_text(txt, lang):
+            try:
+                return orig_preprocess(txt, lang)
+            except NotImplementedError:
+                return re.sub(r"\s+", " ", txt.lower()).strip()
+
+        model.tokenizer.preprocess_text = _safe_preprocess_text
+        model.tokenizer.char_limits.setdefault(self.language, 250)
+
+        ref_audio = _find_reference_audio(model_dir, self.speaker_wav)
+        gpt_cond_latent, speaker_embedding = self._compute_conditioning_latents(
+            model,
+            ref_audio,
+        )
+
+        self.model = model
+        self.gpt_cond_latent = gpt_cond_latent
+        self.speaker_embedding = speaker_embedding
+
+        print(
+            f"XTTS-v2 model loaded: {model_name} "
+            f"(lang={self.language}, device={self.device}, ref={ref_audio.name})"
+        )
+
+    def _compute_conditioning_latents(self, model, ref_audio: Path):
+        load_sr = 22050
         try:
-            self.tts = TTS(model_name)
-        except Exception as e:
-            print(f"WARN: Could not load XTTS model '{model_name}': {e}. Falling back to MMS TTS.")
-            self.tts = None
-            
-            # Extract language name and map to MMS (facebook/mms-tts-...)
-            mms_model = None
-            if "yoruba" in model_name: mms_model = "facebook/mms-tts-yor"
-            elif "hausa" in model_name: mms_model = "facebook/mms-tts-hau"
-            elif "zulu" in model_name: mms_model = "facebook/mms-tts-zul"
-            elif "xhosa" in model_name: mms_model = "facebook/mms-tts-xho"
-            elif "igbo" in model_name: mms_model = "facebook/mms-tts-ibo"
-            elif "kinyarwanda" in model_name: mms_model = "facebook/mms-tts-kin"
-            elif "luganda" in model_name: mms_model = "facebook/mms-tts-lug"
-            elif "shona" in model_name: mms_model = "facebook/mms-tts-sna"
-            elif "twi" in model_name: mms_model = "facebook/mms-tts-twi"
-            elif "ewe" in model_name: mms_model = "facebook/mms-tts-ewe"
-            elif "wolof" in model_name: mms_model = "facebook/mms-tts-wol"
-            elif "lingala" in model_name: mms_model = "facebook/mms-tts-lin"
-            
-            self.fallback_model = None
-            if mms_model:
-                try:
-                    from app.services.tts.huggingface_model import HuggingFaceTTSModel
-                    self.fallback_model = HuggingFaceTTSModel(mms_model)
-                except Exception as mms_e:
-                    print(f"MMS fallback failed: {mms_e}")
+            import librosa
+
+            wav_np, _ = librosa.load(str(ref_audio), sr=load_sr, mono=True)
+            if wav_np is None or wav_np.size == 0:
+                raise RuntimeError(
+                    f"Reference audio '{ref_audio}' is empty."
+                )
+
+            wav_np = np.clip(wav_np.astype(np.float32), -1.0, 1.0)
+            audio = torch.from_numpy(wav_np).unsqueeze(0)
+            audio = audio[:, : load_sr * 30].to(model.device)
+
+            speaker_embedding = model.get_speaker_embedding(audio, load_sr)
+            gpt_cond_latent = model.get_gpt_cond_latents(
+                audio,
+                load_sr,
+                length=30,
+                chunk_length=6,
+            )
+            return gpt_cond_latent, speaker_embedding
+        except Exception:
+            return model.get_conditioning_latents(
+                audio_path=str(ref_audio),
+                gpt_cond_len=30,
+                max_ref_length=30,
+                sound_norm_refs=False,
+            )
 
     def speak(self, text, output_path):
-        
-        # If the actual model failed to load due to missing weights, use fallback or mock
-        if self.tts is None:
-            fallback = getattr(self, "fallback_model", None)
-            if fallback is not None:
-                fallback.speak(text, output_path)
-                return
-                
-            # If everything fails, mock
-            import wave
-            import struct
-            import math
-            audio = wave.open(output_path, 'w')
-            audio.setnchannels(1)
-            audio.setsampwidth(2)
-            audio.setframerate(24000)
-            for i in range(24000):
-                value = int(32767.0 * math.cos(i * 0.1) * 0.1)
-                data = struct.pack('<h', value)
-                audio.writeframesraw(data)
-            audio.close()
+
+        if not text or not text.strip():
+            raise ValueError("TTS text cannot be empty.")
+
+        os.makedirs(
+            os.path.dirname(os.path.abspath(output_path)),
+            exist_ok=True,
+        )
+
+        if self.tts is not None:
+            kwargs = {"text": text, "file_path": output_path}
+            if self.speaker_wav:
+                kwargs["speaker_wav"] = self.speaker_wav
+            if self.language:
+                kwargs["language"] = self.language
+            self.tts.tts_to_file(**kwargs)
             return
-            
-        self.tts.tts_to_file(
-            text=text, 
-            file_path=output_path
+
+        if self.model is None:
+            raise RuntimeError(
+                f"XTTS model '{self.model_name}' is not initialized."
+            )
+
+        with torch.no_grad():
+            out = self.model.inference(
+                text=text.strip(),
+                language=self.language,
+                gpt_cond_latent=self.gpt_cond_latent,
+                speaker_embedding=self.speaker_embedding,
+                temperature=self.temperature,
+                length_penalty=self.length_penalty,
+                repetition_penalty=self.repetition_penalty,
+                top_k=self.top_k,
+                top_p=self.top_p,
+            )
+
+        waveform = out.get("wav") if isinstance(out, dict) else out
+        if hasattr(waveform, "detach"):
+            waveform = waveform.detach().cpu().numpy()
+
+        waveform = np.asarray(waveform, dtype=np.float32).squeeze()
+
+        if waveform.ndim != 1 or waveform.size == 0:
+            raise RuntimeError("XTTS returned an empty or invalid waveform.")
+
+        if not np.isfinite(waveform).all():
+            raise RuntimeError("XTTS generated non-finite audio values.")
+
+        if np.max(np.abs(waveform)) == 0:
+            raise RuntimeError("XTTS generated silent audio.")
+
+        sf.write(
+            output_path,
+            waveform,
+            self.SAMPLE_RATE,
+            subtype="PCM_16",
         )

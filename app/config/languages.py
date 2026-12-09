@@ -35,7 +35,19 @@ LANGUAGE_MODELS = {
     "am": {
         "name": "Amharic",
         "providers": [
-            {"engine": "huggingface", "model": "facebook/mms-tts-amh"}
+            {
+                "engine": "omnivoice",
+                "model": "gheero-Leyu/amharic-omnivoice-tts",
+                "language": "Amharic",
+                "device_map": "auto",
+                "num_step": 32,
+                "guidance_scale": 2.0,
+            },
+            {
+                "engine": "huggingface",
+                "model": "facebook/mms-tts-amh",
+                "fallback": True,
+            },
         ],
         "stt_engine": "whisper",
         "stt_model": WHISPER,
@@ -43,6 +55,7 @@ LANGUAGE_MODELS = {
         "translation_model": TRANSLATION_MODEL,
         "translation_language": "amh_Ethi",
     },
+
 
     "yo": {
         "name": "Yoruba",
@@ -59,7 +72,7 @@ LANGUAGE_MODELS = {
     "ha": {
         "name": "Hausa",
         "providers": [
-            {"engine": "huggingface", "model": "facebook/mms-tts-hau"}
+            {"engine": "huggingface", "model": "openai/whisper-large-v3-turbo"}
         ],
         "stt_engine": "whisper",
         "stt_model": WHISPER,
@@ -71,7 +84,19 @@ LANGUAGE_MODELS = {
     "zu": {
         "name": "Zulu",
         "providers": [
-            {"engine": "huggingface", "model": "facebook/mms-tts-zul"}
+            {
+                "engine": "omnivoice",
+                "model": "k2-fsa/OmniVoice",
+                "language": "Zulu",
+                "device_map": "auto",
+                "num_step": 32,
+                "guidance_scale": 2.0,
+            },
+            {
+                "engine": "azure",
+                "model": "zu-ZA-ThandoNeural",
+                "fallback": True,
+            },
         ],
         "stt_engine": "mms",
         "stt_model": MMS_ASR,
@@ -95,7 +120,26 @@ LANGUAGE_MODELS = {
     "ig": {
         "name": "Igbo",
         "providers": [
-            {"engine": "huggingface", "model": "facebook/mms-tts-ibo"}
+            {
+                "engine": "xtts",
+                "model": "samuelolubukun/xtts-v2-igbo-openbible-conversational",
+                "language": "ig",
+                "device": "auto",
+            },
+            {
+                "engine": "huggingface",
+                "model": "Shinzmann/soro-tts-ibo",
+                "fallback": True,
+            },
+            {
+                "engine": "omnivoice",
+                "model": "k2-fsa/OmniVoice",
+                "language": "Igbo",
+                "device_map": "auto",
+                "num_step": 32,
+                "guidance_scale": 2.0,
+                "fallback": True,
+            },
         ],
         "stt_engine": "mms",
         "stt_model": MMS_ASR,
@@ -103,6 +147,7 @@ LANGUAGE_MODELS = {
         "translation_model": TRANSLATION_MODEL,
         "translation_language": "ibo_Latn",
     },
+
 
     "so": {
         "name": "Somali",
@@ -155,7 +200,24 @@ LANGUAGE_MODELS = {
     "tw": {
         "name": "Twi",
         "providers": [
-            {"engine": "huggingface", "model": "facebook/mms-tts-twi"}
+            {
+                "engine": "huggingface",
+                "model": "UBC-NLP/Simba-TTS-twi-asanti",
+            },
+            {
+                "engine": "huggingface",
+                "model": "facebook/mms-tts-aka",
+                "fallback": True,
+            },
+            {
+                "engine": "omnivoice",
+                "model": "k2-fsa/OmniVoice",
+                "language": "Twi",
+                "device_map": "auto",
+                "num_step": 32,
+                "guidance_scale": 2.0,
+                "fallback": True,
+            },
         ],
         "stt_engine": "mms",
         "stt_model": MMS_ASR,

@@ -1,0 +1,135 @@
+[1mdiff --git a/app/services/model_manager.py b/app/services/model_manager.py[m
+[1mindex 3c7769b..bdd28e6 100644[m
+[1m--- a/app/services/model_manager.py[m
+[1m+++ b/app/services/model_manager.py[m
+[36m@@ -1,3 +1,4 @@[m
+[32m+[m
+ from app.config.languages import LANGUAGE_MODELS[m
+ [m
+ from app.services.tts.coqui_model import CoquiTTSModel[m
+[36m@@ -5,18 +6,17 @@[m [mfrom app.services.tts.huggingface_model import HuggingFaceTTSModel[m
+ from app.services.tts.azure_model import AzureTTSModel[m
+ from app.services.tts.google_model import GoogleTTSModel[m
+ from app.services.tts.xtts_model import XTTSModel[m
+[32m+[m[32mfrom app.services.tts.omnivoice_model import OmniVoiceTTSModel[m
+ [m
+ [m
+ class ModelManager:[m
+ [m
+     def __init__(self):[m
+[31m-[m
+         self.loaded_models = {}[m
+ [m
+     def _build_model(self, provider):[m
+ [m
+         engine = provider["engine"][m
+[31m-[m
+         model_name = provider["model"][m
+ [m
+         if engine == "coqui":[m
+[36m@@ -25,29 +25,42 @@[m [mclass ModelManager:[m
+         if engine == "huggingface":[m
+             return HuggingFaceTTSModel(model_name)[m
+ [m
+[32m+[m[32m        if engine == "xtts":[m
+[32m+[m[32m            return XTTSModel(model_name)[m
+[32m+[m
+[32m+[m[32m        if engine == "omnivoice":[m
+[32m+[m[32m            return OmniVoiceTTSModel([m
+[32m+[m[32m                model_name=model_name,[m
+[32m+[m[32m                language=provider.get("language", "Amharic"),[m
+[32m+[m[32m                device_map=provider.get("device_map", "cpu"),[m
+[32m+[m[32m                num_step=provider.get("num_step", 32),[m
+[32m+[m[32m                guidance_scale=provider.get("guidance_scale", 2.0),[m
+[32m+[m[32m            )[m
+[32m+[m
+         if engine == "azure":[m
+             return AzureTTSModel(model_name)[m
+ [m
+         if engine == "google":[m
+             return GoogleTTSModel(model_name)[m
+ [m
+[31m-        if engine == "xtts":[m
+[31m-            return XTTSModel(model_name)[m
+[31m-[m
+         if engine == "custom":[m
+             from app.services.kalabari_tts import KalabariTTS[m
+             return KalabariTTS(model_name)[m
+ [m
+[31m-        raise Exception([m
+[31m-            f"Unsupported engine: {engine}"[m
+[32m+[m[32m        raise ValueError([m
+[32m+[m[32m            f"Unsupported TTS engine: {engine}"[m
+         )[m
+ [m
+     def get_tts(self, language):[m
+[31m-        if language in LANGUAGE_MODELS and "alias_of" in LANGUAGE_MODELS[language]:[m
+[32m+[m
+[32m+[m[32m        if ([m
+[32m+[m[32m            language in LANGUAGE_MODELS[m
+[32m+[m[32m            and "alias_of" in LANGUAGE_MODELS[language][m
+[32m+[m[32m        ):[m
+             language = LANGUAGE_MODELS[language]["alias_of"][m
+ [m
+         if language not in LANGUAGE_MODELS:[m
+[31m-            raise Exception([m
+[32m+[m[32m            raise ValueError([m
+                 f"Unsupported language: {language}"[m
+             )[m
+ [m
+[36m@@ -55,38 +68,42 @@[m [mclass ModelManager:[m
+             return self.loaded_models[language][m
+ [m
+         config = LANGUAGE_MODELS[language][m
+[32m+[m[32m        providers = config.get("providers", [])[m
+ [m
+[31m-        providers = config["providers"][m
+[32m+[m[32m        if not providers:[m
+[32m+[m[32m            raise RuntimeError([m
+[32m+[m[32m                f"No TTS providers configured for {language}"[m
+[32m+[m[32m            )[m
+ [m
+[31m-        last_error = None[m
+[32m+[m[32m        errors = [][m
+ [m
+         for provider in providers:[m
+ [m
+             try:[m
+[31m-[m
+                 model = self._build_model(provider)[m
+ [m
+                 self.loaded_models[language] = model[m
+ [m
+                 print([m
+[31m-                    f"{language} -> {provider['engine']} loaded."[m
+[32m+[m[32m                    f"{language} -> "[m
+[32m+[m[32m                    f"{provider['engine']} loaded successfully."[m
+                 )[m
+ [m
+                 return model[m
+ [m
+             except Exception as e:[m
+ [m
+[31m-                print([m
+[31m-                    f"{provider['engine']} failed:"[m
+[32m+[m[32m                message = ([m
+[32m+[m[32m                    f"{provider['engine']} failed: {e}"[m
+                 )[m
+ [m
+[31m-                print(e)[m
+[31m-[m
+[31m-                last_error = e[m
+[32m+[m[32m                print(message)[m
+[32m+[m[32m                errors.append(message)[m
+ [m
+[31m-        raise Exception([m
+[31m-            f"No provider available for {language}: {last_error}"[m
+[32m+[m[32m        raise RuntimeError([m
+[32m+[m[32m            f"No provider available for {language}. "[m
+[32m+[m[32m            + " | ".join(errors)[m
+         )[m
+ [m
+ [m
+[31m-model_manager = ModelManager()[m
+\ No newline at end of file[m
+[32m+[m[32mmodel_manager = ModelManager()[m
