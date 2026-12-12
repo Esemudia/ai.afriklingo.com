@@ -82,6 +82,97 @@ def _find_reference_audio(
     return candidates[0]
 
 
+def _clean_generated_waveform(
+    waveform: np.ndarray,
+    sample_rate: int,
+    raw_text: str,
+) -> np.ndarray:
+    """
+    Remove leading/trailing dead air and, for single-word inputs, truncate
+    trailing XTTS hallucination bursts that occur after a clear silence gap.
+    """
+    import librosa
+
+    wav = np.asarray(waveform, dtype=np.float32).squeeze()
+    if wav.ndim != 1 or wav.size == 0:
+        return wav
+
+    # 1. Trim leading and trailing silence first.
+    trimmed, _ = librosa.effects.trim(wav, top_db=28)
+    if trimmed.size > 0:
+        wav = trimmed
+
+    # 2. For single-word inputs (no internal whitespace or sentence punctuation),
+    #    remove any hallucinated extra speech/noise after a clear pause (>=200ms).
+    stripped = raw_text.strip()
+    is_single_word = (
+        len(stripped.split()) == 1
+        and not any(ch in stripped[:-1] for ch in ",.;:!?")
+    )
+
+    if is_single_word and wav.size > int(sample_rate * 0.4):
+        frame_len = int(sample_rate * 0.02)  # 20ms frames
+        num_frames = wav.size // frame_len
+        if num_frames >= 20:
+            frames = wav[: num_frames * frame_len].reshape(num_frames, frame_len)
+            rms = np.sqrt(np.mean(frames ** 2, axis=1))
+            peak_rms = float(np.max(rms))
+
+            if peak_rms > 1e-4:
+                threshold = max(0.012, peak_rms * 0.10)
+                active = rms >= threshold
+
+                # Find the start of the first genuine speech burst (>= 80ms).
+                speech_start = None
+                run = 0
+                for idx, is_active in enumerate(active):
+                    if is_active:
+                        run += 1
+                        if run >= 4:
+                            speech_start = idx - run + 1
+                            break
+                    else:
+                        run = 0
+
+                if speech_start is not None:
+                    # Walk forward from speech_start; stop at first silence gap >= 200ms (10 frames)
+                    # once we've captured at least 160ms (8 frames) of speech.
+                    silence_run = 0
+                    cut_frame = None
+                    min_end_frame = speech_start + 8
+                    for idx in range(speech_start, num_frames):
+                        if active[idx]:
+                            silence_run = 0
+                        else:
+                            silence_run += 1
+                            if idx >= min_end_frame and silence_run >= 10:
+                                cut_frame = idx - silence_run + 1
+                                break
+
+                    if cut_frame is not None:
+                        # Keep 60ms natural decay tail after the word ends.
+                        end_sample = min(
+                            wav.size,
+                            (cut_frame + 3) * frame_len,
+                        )
+                        start_sample = max(0, (speech_start - 1) * frame_len)
+                        candidate = wav[start_sample:end_sample]
+                        if candidate.size >= int(sample_rate * 0.12):
+                            wav = candidate
+
+    # 3. Apply a short fade-in / fade-out and 40ms clean padding to avoid clicks.
+    fade_in = min(int(sample_rate * 0.015), wav.size // 4)
+    fade_out = min(int(sample_rate * 0.030), wav.size // 4)
+    wav = wav.copy()
+    if fade_in > 1:
+        wav[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
+    if fade_out > 1:
+        wav[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
+
+    pad = np.zeros(int(sample_rate * 0.04), dtype=np.float32)
+    return np.concatenate([pad, wav, pad])
+
+
 class XTTSModel(BaseTTSModel):
 
     SAMPLE_RATE = 24000
@@ -271,7 +362,11 @@ class XTTSModel(BaseTTSModel):
         if hasattr(waveform, "detach"):
             waveform = waveform.detach().cpu().numpy()
 
-        waveform = np.asarray(waveform, dtype=np.float32).squeeze()
+        waveform = _clean_generated_waveform(
+            waveform,
+            sample_rate=self.SAMPLE_RATE,
+            raw_text=text,
+        )
 
         if waveform.ndim != 1 or waveform.size == 0:
             raise RuntimeError("XTTS returned an empty or invalid waveform.")

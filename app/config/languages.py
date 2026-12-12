@@ -124,6 +124,7 @@ LANGUAGE_MODELS = {
                 "engine": "xtts",
                 "model": "samuelolubukun/xtts-v2-igbo-openbible-conversational",
                 "language": "ig",
+                "speaker_wav": "samples/sample5_ref.wav",
                 "device": "auto",
             },
             {
