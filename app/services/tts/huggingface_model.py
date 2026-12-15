@@ -1,4 +1,6 @@
 import os
+import re
+import unicodedata
 
 import numpy as np
 import scipy.io.wavfile
@@ -11,6 +13,24 @@ from transformers import (
 )
 
 from app.services.tts.base import BaseTTSModel
+
+
+def _normalize_vits_input(text: str) -> str:
+    """Normalize smart punctuation and Unicode form (NFC) for African VITS models."""
+    text = (
+        text.replace("\u2019", "'")
+        .replace("\u2018", "'")
+        .replace("\u02bc", "'")
+        .replace("`", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .replace("\u2212", "-")
+        .replace("\u00a0", " ")
+    )
+    text = unicodedata.normalize("NFC", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 class HuggingFaceTTSModel(BaseTTSModel):
@@ -56,12 +76,18 @@ class HuggingFaceTTSModel(BaseTTSModel):
         if hasattr(self.tokenizer, "prepare_for_tokenization") and hasattr(
             self.tokenizer, "_tokenize"
         ):
-            stripped = text.strip()
+            normalized = _normalize_vits_input(text)
             encoder = getattr(self.tokenizer, "encoder", {})
-            if len(stripped) == 1 and stripped.lower() in encoder:
-                text = stripped.lower()
+            has_uppercase_vocab = any(
+                len(k) == 1 and k.isalpha() and k != k.lower()
+                for k in encoder
+            )
+            if not has_uppercase_vocab or (
+                len(normalized) == 1 and normalized.lower() in encoder
+            ):
+                normalized = normalized.lower()
 
-            prepared, _ = self.tokenizer.prepare_for_tokenization(text)
+            prepared, _ = self.tokenizer.prepare_for_tokenization(normalized)
 
             if not prepared or not prepared.strip():
                 raise ValueError(

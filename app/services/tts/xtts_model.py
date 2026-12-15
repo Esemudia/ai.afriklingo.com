@@ -1,5 +1,7 @@
+import gc
 import os
 import re
+import unicodedata
 from pathlib import Path
 from typing import Optional
 
@@ -82,14 +84,92 @@ def _find_reference_audio(
     return candidates[0]
 
 
+def _normalize_custom_lang_text(txt: str, lang: str) -> str:
+    """
+    Normalize text for fine-tuned XTTS checkpoints (such as Igbo [ig]).
+
+    - Converts smart quotes/apostrophes and en/em dashes into standard ASCII
+      punctuation used in Igbo orthography (e.g. n'ụlọ, na-asụ).
+    - Applies Unicode NFC so decomposed sub-dotted vowels (o + U+0323) and
+      tone+sub-dot combinations (ọ́, ị̀, ụ́) map to learned vocabulary tokens
+      instead of [UNK].
+    - Replaces rare precomposed forms absent from XTTS BPE vocab (e.g. ḿ -> ḿ,
+      macron downstep markers) so they never turn into [UNK].
+    """
+    txt = (
+        txt.replace("\u2019", "'")
+        .replace("\u2018", "'")
+        .replace("\u02bc", "'")
+        .replace("`", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .replace("\u2212", "-")
+        .replace("\u00a0", " ")
+    )
+    txt = unicodedata.normalize("NFC", txt.lower())
+
+    if lang == "ig":
+        # Strip unsupported combining macrons (U+0304) while preserving sub-dots
+        # and acute/grave tone marks, then re-compose to NFC.
+        decomposed = unicodedata.normalize("NFD", txt).replace("\u0304", "")
+        txt = unicodedata.normalize("NFC", decomposed)
+        # Precomposed 'ḿ' (U+1E3F) is [UNK] in XTTS vocab, while 'm' + acute is valid.
+        txt = txt.replace("\u1e3f", "m\u0301")
+
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _split_text_for_xtts(text: str, max_chars: int = 180) -> list[str]:
+    """Split long or multi-sentence text cleanly so XTTS stays intelligible."""
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return []
+    if len(cleaned) <= max_chars and not re.search(r"[.!?]\s+\S", cleaned):
+        return [cleaned]
+
+    sentences = re.split(r"(?<=[.!?])\s+", cleaned)
+    chunks: list[str] = []
+
+    for sent in sentences:
+        sent = sent.strip()
+        if not sent:
+            continue
+        if len(sent) <= max_chars:
+            chunks.append(sent)
+            continue
+
+        # Split overly long sentences at commas/semicolons, then word boundaries.
+        parts = re.split(r"(?<=[,;:])\s+", sent)
+        current = ""
+        for part in parts:
+            if len(part) > max_chars:
+                for word in part.split():
+                    if current and len(current) + 1 + len(word) > max_chars:
+                        chunks.append(current)
+                        current = word
+                    else:
+                        current = f"{current} {word}".strip()
+            elif current and len(current) + 1 + len(part) > max_chars:
+                chunks.append(current)
+                current = part
+            else:
+                current = f"{current} {part}".strip()
+        if current:
+            chunks.append(current)
+
+    return chunks
+
+
 def _clean_generated_waveform(
     waveform: np.ndarray,
     sample_rate: int,
     raw_text: str,
 ) -> np.ndarray:
     """
-    Remove leading/trailing dead air and, for single-word inputs, truncate
-    trailing XTTS hallucination bursts that occur after a clear silence gap.
+    Remove leading/trailing dead air and, for short single-word inputs,
+    truncate trailing XTTS hallucination bursts after a clear silence gap.
     """
     import librosa
 
@@ -102,15 +182,22 @@ def _clean_generated_waveform(
     if trimmed.size > 0:
         wav = trimmed
 
-    # 2. For single-word inputs (no internal whitespace or sentence punctuation),
-    #    remove any hallucinated extra speech/noise after a clear pause (>=200ms).
+    # 2. Only apply single-word post-pause truncation to SHORT single words
+    #    (<= 6 chars, no hyphen/apostrophe compounds) so long advanced Igbo
+    #    compound words (e.g. Ọkammụta, Nkwukọrịta, Ụlọakwụkwọ, na-amụta) are
+    #    never cut off mid-word.
     stripped = raw_text.strip()
-    is_single_word = (
+    alpha_word = re.sub(r"[.!?…]+$", "", stripped)
+    is_short_single_word = (
         len(stripped.split()) == 1
+        and 0 < len(alpha_word) <= 6
+        and "-" not in alpha_word
+        and "'" not in alpha_word
+        and "\u2019" not in alpha_word
         and not any(ch in stripped[:-1] for ch in ",.;:!?")
     )
 
-    if is_single_word and wav.size > int(sample_rate * 0.4):
+    if is_short_single_word and wav.size > int(sample_rate * 0.4):
         frame_len = int(sample_rate * 0.02)  # 20ms frames
         num_frames = wav.size // frame_len
         if num_frames >= 20:
@@ -135,7 +222,7 @@ def _clean_generated_waveform(
                         run = 0
 
                 if speech_start is not None:
-                    # Walk forward from speech_start; stop at first silence gap >= 200ms (10 frames)
+                    # Walk forward from speech_start; stop at first silence gap >= 240ms (12 frames)
                     # once we've captured at least 160ms (8 frames) of speech.
                     silence_run = 0
                     cut_frame = None
@@ -145,7 +232,7 @@ def _clean_generated_waveform(
                             silence_run = 0
                         else:
                             silence_run += 1
-                            if idx >= min_end_frame and silence_run >= 10:
+                            if idx >= min_end_frame and silence_run >= 12:
                                 cut_frame = idx - silence_run + 1
                                 break
 
@@ -249,7 +336,11 @@ class XTTSModel(BaseTTSModel):
         config = XttsConfig()
         config.load_json(str(config_path))
 
-        model = Xtts(config)
+        try:
+            model = Xtts(config)
+        except Exception:
+            model = Xtts.init_from_config(config)
+
         model.load_checkpoint(
             config,
             checkpoint_dir=str(model_dir),
@@ -258,6 +349,9 @@ class XTTSModel(BaseTTSModel):
             eval=True,
             use_deepspeed=False,
         )
+        # Release any optimizer/training tensors loaded with checkpoint_7200.pth
+        # to keep RAM usage low on CPU VPS deployments (e.g. Contabo).
+        gc.collect()
         model.to(self.device)
         model.eval()
 
@@ -270,7 +364,7 @@ class XTTSModel(BaseTTSModel):
             try:
                 return orig_preprocess(txt, lang)
             except NotImplementedError:
-                return re.sub(r"\s+", " ", txt.lower()).strip()
+                return _normalize_custom_lang_text(txt, lang)
 
         model.tokenizer.preprocess_text = _safe_preprocess_text
         model.tokenizer.char_limits.setdefault(self.language, 250)
@@ -345,28 +439,51 @@ class XTTSModel(BaseTTSModel):
                 f"XTTS model '{self.model_name}' is not initialized."
             )
 
+        chunks = _split_text_for_xtts(text)
+        if not chunks:
+            raise ValueError("TTS text cannot be empty.")
+
+        wav_segments = []
+        pause = np.zeros(int(self.SAMPLE_RATE * 0.18), dtype=np.float32)
+
         with torch.no_grad():
-            out = self.model.inference(
-                text=text.strip(),
-                language=self.language,
-                gpt_cond_latent=self.gpt_cond_latent,
-                speaker_embedding=self.speaker_embedding,
-                temperature=self.temperature,
-                length_penalty=self.length_penalty,
-                repetition_penalty=self.repetition_penalty,
-                top_k=self.top_k,
-                top_p=self.top_p,
-            )
+            for chunk in chunks:
+                out = self.model.inference(
+                    text=chunk,
+                    language=self.language,
+                    gpt_cond_latent=self.gpt_cond_latent,
+                    speaker_embedding=self.speaker_embedding,
+                    temperature=self.temperature,
+                    length_penalty=self.length_penalty,
+                    repetition_penalty=self.repetition_penalty,
+                    top_k=self.top_k,
+                    top_p=self.top_p,
+                )
 
-        waveform = out.get("wav") if isinstance(out, dict) else out
-        if hasattr(waveform, "detach"):
-            waveform = waveform.detach().cpu().numpy()
+                seg = out.get("wav") if isinstance(out, dict) else out
+                if hasattr(seg, "detach"):
+                    seg = seg.detach().cpu().numpy()
 
-        waveform = _clean_generated_waveform(
-            waveform,
-            sample_rate=self.SAMPLE_RATE,
-            raw_text=text,
-        )
+                seg = _clean_generated_waveform(
+                    seg,
+                    sample_rate=self.SAMPLE_RATE,
+                    raw_text=chunk,
+                )
+                if seg.ndim == 1 and seg.size > 0:
+                    wav_segments.append(seg)
+
+        if not wav_segments:
+            raise RuntimeError("XTTS returned an empty or invalid waveform.")
+
+        if len(wav_segments) == 1:
+            waveform = wav_segments[0]
+        else:
+            interleaved = []
+            for idx, seg in enumerate(wav_segments):
+                if idx > 0:
+                    interleaved.append(pause)
+                interleaved.append(seg)
+            waveform = np.concatenate(interleaved)
 
         if waveform.ndim != 1 or waveform.size == 0:
             raise RuntimeError("XTTS returned an empty or invalid waveform.")

@@ -2,6 +2,7 @@
 from app.config.languages import LANGUAGE_MODELS
 
 from app.services.tts.coqui_model import CoquiTTSModel
+from app.services.tts.edge_model import EdgeTTSModel
 from app.services.tts.huggingface_model import HuggingFaceTTSModel
 from app.services.tts.azure_model import AzureTTSModel
 from app.services.tts.google_model import GoogleTTSModel
@@ -21,6 +22,13 @@ class ModelManager:
 
         if engine == "coqui":
             return CoquiTTSModel(model_name)
+
+        if engine == "edge":
+            return EdgeTTSModel(
+                voice=model_name,
+                rate=provider.get("rate", "+0%"),
+                pitch=provider.get("pitch", "+0Hz"),
+            )
 
         if engine == "huggingface":
             return HuggingFaceTTSModel(model_name)
@@ -120,6 +128,54 @@ class ModelManager:
             f"No provider available for {language}. "
             + " | ".join(errors)
         )
+
+
+    def speak(self, language, text, output_path):
+        """
+        Synthesize speech using the primary loaded provider, and automatically
+        fall back to subsequent configured providers if synthesis fails at runtime
+        (e.g. transient network failure on a cloud/Edge provider).
+        """
+        lang_key = language.strip().lower()
+        if lang_key in LANGUAGE_MODELS and "alias_of" in LANGUAGE_MODELS[lang_key]:
+            lang_key = LANGUAGE_MODELS[lang_key]["alias_of"]
+
+        model = self.get_tts(lang_key)
+        try:
+            model.speak(text, output_path)
+            return model
+        except Exception as primary_err:
+            config = LANGUAGE_MODELS[lang_key]
+            providers = config.get("providers", [])
+            failed_name = getattr(model, "model_name", None)
+            print(
+                f"Primary TTS provider for {lang_key} ({failed_name}) failed "
+                f"during synthesis: {primary_err}. Trying fallbacks..."
+            )
+
+            errors = [f"{failed_name}: {primary_err}"]
+            for provider in providers:
+                if provider.get("model") == failed_name:
+                    continue
+                try:
+                    fallback_model = self._build_model(
+                        provider,
+                        language_code=lang_key,
+                        language_name=config.get("name"),
+                    )
+                    fallback_model.speak(text, output_path)
+                    self.loaded_models[lang_key] = fallback_model
+                    print(
+                        f"{lang_key} -> fallback {provider['engine']} "
+                        f"({provider['model']}) succeeded."
+                    )
+                    return fallback_model
+                except Exception as fb_err:
+                    errors.append(f"{provider['engine']}:{provider['model']} failed: {fb_err}")
+
+            raise RuntimeError(
+                f"All TTS providers failed for {lang_key}. " + " | ".join(errors)
+            ) from primary_err
 
 
 model_manager = ModelManager()

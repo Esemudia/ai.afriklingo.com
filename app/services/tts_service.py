@@ -69,11 +69,9 @@ class TTSService:
 
         try:
 
-            # Load the configured language provider.
-            model = model_manager.get_tts(language)
-
-            # Generate actual speech.
-            model.speak(
+            # Generate actual speech (with automatic runtime provider fallback).
+            model = model_manager.speak(
+                language,
                 text,
                 output
             )
@@ -134,6 +132,7 @@ class TTSService:
                 "duration": round(info.duration, 2),
                 "format": "wav",
                 "language": language,
+                "model": getattr(model, "model_name", type(model).__name__),
             }
 
         except Exception as e:

@@ -16,8 +16,9 @@ torch
 torchaudio
 transformers
 faster-whisper
-TTS
+coqui-tts
 omnivoice
+edge-tts
 ctranslate2
 onnxruntime
 peft

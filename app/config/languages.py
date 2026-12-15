@@ -36,16 +36,21 @@ LANGUAGE_MODELS = {
         "name": "Amharic",
         "providers": [
             {
+                "engine": "edge",
+                "model": "am-ET-MekdesNeural",
+            },
+            {
+                "engine": "huggingface",
+                "model": "facebook/mms-tts-amh",
+                "fallback": True,
+            },
+            {
                 "engine": "omnivoice",
                 "model": "gheero-Leyu/amharic-omnivoice-tts",
                 "language": "Amharic",
                 "device_map": "auto",
                 "num_step": 32,
                 "guidance_scale": 2.0,
-            },
-            {
-                "engine": "huggingface",
-                "model": "facebook/mms-tts-amh",
                 "fallback": True,
             },
         ],
@@ -85,16 +90,21 @@ LANGUAGE_MODELS = {
         "name": "Zulu",
         "providers": [
             {
+                "engine": "edge",
+                "model": "zu-ZA-ThandoNeural",
+            },
+            {
+                "engine": "azure",
+                "model": "zu-ZA-ThandoNeural",
+                "fallback": True,
+            },
+            {
                 "engine": "omnivoice",
                 "model": "k2-fsa/OmniVoice",
                 "language": "Zulu",
                 "device_map": "auto",
                 "num_step": 32,
                 "guidance_scale": 2.0,
-            },
-            {
-                "engine": "azure",
-                "model": "zu-ZA-ThandoNeural",
                 "fallback": True,
             },
         ],
@@ -128,17 +138,17 @@ LANGUAGE_MODELS = {
                 "device": "auto",
             },
             {
-                "engine": "huggingface",
-                "model": "Shinzmann/soro-tts-ibo",
-                "fallback": True,
-            },
-            {
                 "engine": "omnivoice",
                 "model": "k2-fsa/OmniVoice",
                 "language": "Igbo",
                 "device_map": "auto",
                 "num_step": 32,
                 "guidance_scale": 2.0,
+                "fallback": True,
+            },
+            {
+                "engine": "huggingface",
+                "model": "nexusbert/igbo-mms-tts",
                 "fallback": True,
             },
         ],
@@ -203,7 +213,12 @@ LANGUAGE_MODELS = {
         "providers": [
             {
                 "engine": "huggingface",
-                "model": "UBC-NLP/Simba-TTS-twi-asanti",
+                "model": "PrinceAlhassanNasamu/tekyerema-tts-twi",
+            },
+            {
+                "engine": "huggingface",
+                "model": "rnjema-unima/mms-tts-asante-twi-bibletts",
+                "fallback": True,
             },
             {
                 "engine": "huggingface",
@@ -211,12 +226,8 @@ LANGUAGE_MODELS = {
                 "fallback": True,
             },
             {
-                "engine": "omnivoice",
-                "model": "k2-fsa/OmniVoice",
-                "language": "Twi",
-                "device_map": "auto",
-                "num_step": 32,
-                "guidance_scale": 2.0,
+                "engine": "huggingface",
+                "model": "UBC-NLP/Simba-TTS-twi-asanti",
                 "fallback": True,
             },
         ],
