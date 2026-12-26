@@ -11,14 +11,20 @@ app = FastAPI(
     version="1.0.0",
 )
 
+origins = [
+    "https://afriklingo.com",
+    "https://www.afriklingo.com",
+    "https://admin.afriklingo.com",
+    "http://localhost:3000",
+    "http://localhost:5173",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
+    allow_origins=origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition", "Content-Length"],
-    max_age=600,
 )
 
 # Ensure media folders exist and mount static access
