@@ -35,7 +35,7 @@ def _normalize_vits_input(text: str) -> str:
 
 class HuggingFaceTTSModel(BaseTTSModel):
 
-    def __init__(self, model_name):
+    def __init__(self, model_name, speaking_rate: float | None = None):
 
         print(f"Loading Hugging Face VITS model: {model_name}")
 
@@ -56,6 +56,9 @@ class HuggingFaceTTSModel(BaseTTSModel):
         self.model = VitsModel.from_pretrained(
             model_name
         )
+
+        if speaking_rate is not None and hasattr(self.model, "speaking_rate"):
+            self.model.speaking_rate = float(speaking_rate)
 
         self.model.eval()
 

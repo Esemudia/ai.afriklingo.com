@@ -21,7 +21,8 @@ async def generate(request: TextRequest):
         request.module,
         request.lesson,
         request.filename,
-        request.text
+        request.text,
+        translate=request.translate,
     )
 
 

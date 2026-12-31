@@ -16,6 +16,8 @@ class TextRequest(BaseModel):
 
     text: str
 
+    translate: Optional[bool] = None
+
 
 class PronunciationRequest(BaseModel):
 

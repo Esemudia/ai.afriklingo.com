@@ -2,11 +2,53 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import io
 import os
+import re
+from typing import Optional
 
 import numpy as np
 import soundfile as sf
 
 from app.services.tts.base import BaseTTSModel
+
+
+_PIDGIN_PHONETIC_MAP = {
+    "awfa": "how far",
+    "howfa": "how far",
+    "hafa": "how far",
+    "dey": "day",
+    "abeg": "ah-beg",
+    "wahala": "wah-ha-lah",
+    "wetin": "weh-tin",
+    "comot": "com-mot",
+    "sabi": "sah-bee",
+    "omo": "oh-mo",
+    "una": "oo-na",
+    "pikin": "pee-kin",
+    "shey": "shay",
+    "abi": "ah-bee",
+    "nawa": "nah-wa",
+    "wey": "way",
+    "dem": "dem",
+    "naim": "na-im",
+    "kolo": "ko-lo",
+    "chop": "chop",
+    "yarn": "yarn",
+    "japa": "jah-pa",
+    "gbege": "gbeh-geh",
+    "shakara": "sha-ka-ra",
+    "kpai": "kpa-ee",
+    "yab": "yab",
+    "gist": "gist",
+}
+
+
+def _normalize_pidgin_for_edge(text: str) -> str:
+    """Map Nigerian Pidgin slang spellings to phonetic forms for en-NG neural voices."""
+    def _replace(match):
+        word = match.group(0)
+        return _PIDGIN_PHONETIC_MAP.get(word.lower(), word)
+
+    return re.sub(r"\b[A-Za-z]+\b", _replace, text)
 
 
 def _decode_mp3_bytes_to_mono_float32(mp3_bytes: bytes) -> tuple[np.ndarray, int]:
@@ -86,6 +128,7 @@ class EdgeTTSModel(BaseTTSModel):
         voice: str,
         rate: str = "+0%",
         pitch: str = "+0Hz",
+        language: Optional[str] = None,
     ):
         # Verify edge_tts is installed at load time so ModelManager can fall back
         # cleanly to local HuggingFace/OmniVoice models if edge-tts is missing.
@@ -95,6 +138,7 @@ class EdgeTTSModel(BaseTTSModel):
         self.model_name = voice
         self.rate = rate
         self.pitch = pitch
+        self.language = language
         print(f"Edge Neural TTS configured: {voice}")
 
     def speak(self, text: str, output_path: str):
@@ -106,9 +150,13 @@ class EdgeTTSModel(BaseTTSModel):
             exist_ok=True,
         )
 
+        spoken_text = text.strip()
+        if self.language == "pcm":
+            spoken_text = _normalize_pidgin_for_edge(spoken_text)
+
         mp3_bytes = _run_coro_sync(
             _synthesize_edge_mp3(
-                text=text.strip(),
+                text=spoken_text,
                 voice=self.voice,
                 rate=self.rate,
                 pitch=self.pitch,

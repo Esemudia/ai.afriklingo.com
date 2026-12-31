@@ -7,6 +7,10 @@ import soundfile as sf
 import numpy as np
 
 from app.services.model_manager import model_manager
+from app.services.translation_service import (
+    looks_like_english,
+    translation_service,
+)
 
 
 def clean_and_normalize_audio(
@@ -46,11 +50,52 @@ class TTSService:
         module,
         lesson,
         filename,
-        text
+        text,
+        translate: Optional[bool] = None,
     ):
 
         if not text or not text.strip():
             raise ValueError("TTS text cannot be empty.")
+
+        spoken_text = text.strip()
+        lang_lower = language.strip().lower()
+        should_translate = (
+            translate
+            if translate is not None
+            else (lang_lower != "en" and looks_like_english(spoken_text))
+        )
+        if should_translate and lang_lower != "en":
+            try:
+                translated = translation_service.translate_from_english(
+                    spoken_text,
+                    lang_lower,
+                )
+                if translated and translated.strip():
+                    print(
+                        f"Auto-translated ({lang_lower}): "
+                        f"{spoken_text!r} -> {translated!r}"
+                    )
+                    spoken_text = translated.strip()
+            except Exception as tr_err:
+                print(
+                    f"Auto-translation skipped for {lang_lower}: {tr_err}"
+                )
+
+        if lang_lower == "yo":
+            try:
+                restored = translation_service.restore_yoruba_diacritics(
+                    spoken_text
+                )
+                if restored and restored != spoken_text:
+                    print(
+                        f"Restored Yoruba tones: "
+                        f"{spoken_text!r} -> {restored!r}"
+                    )
+                    spoken_text = restored
+            except Exception as adr_err:
+                print(
+                    f"Yoruba diacritic restoration skipped: {adr_err}"
+                )
 
         folder = os.path.join(
             "audio",
@@ -72,7 +117,7 @@ class TTSService:
             # Generate actual speech (with automatic runtime provider fallback).
             model = model_manager.speak(
                 language,
-                text,
+                spoken_text,
                 output
             )
 
@@ -128,6 +173,7 @@ class TTSService:
             return {
                 "success": True,
                 "audio": output,
+                "text": spoken_text,
                 "sample_rate": info.samplerate,
                 "duration": round(info.duration, 2),
                 "format": "wav",

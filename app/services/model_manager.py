@@ -8,6 +8,7 @@ from app.services.tts.azure_model import AzureTTSModel
 from app.services.tts.google_model import GoogleTTSModel
 from app.services.tts.xtts_model import XTTSModel
 from app.services.tts.omnivoice_model import OmniVoiceTTSModel
+from app.services.tts.spark_model import SparkTTSModel
 
 
 class ModelManager:
@@ -28,10 +29,14 @@ class ModelManager:
                 voice=model_name,
                 rate=provider.get("rate", "+0%"),
                 pitch=provider.get("pitch", "+0Hz"),
+                language=provider.get("language") or language_code,
             )
 
         if engine == "huggingface":
-            return HuggingFaceTTSModel(model_name)
+            return HuggingFaceTTSModel(
+                model_name,
+                speaking_rate=provider.get("speaking_rate"),
+            )
 
         if engine == "xtts":
             return XTTSModel(
@@ -53,6 +58,18 @@ class ModelManager:
                 device_map=provider.get("device_map", "auto"),
                 num_step=provider.get("num_step", 32),
                 guidance_scale=provider.get("guidance_scale", 2.0),
+            )
+
+        if engine == "spark_tts":
+            return SparkTTSModel(
+                model_name=model_name,
+                device=provider.get("device", "auto"),
+                speaker_id=provider.get("speaker_id"),
+                gender=provider.get("gender", "female"),
+                pitch=provider.get("pitch", "moderate"),
+                speed=provider.get("speed", "moderate"),
+                prompt_speech_path=provider.get("prompt_speech_path"),
+                prompt_text=provider.get("prompt_text"),
             )
 
         if engine == "azure":

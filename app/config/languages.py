@@ -65,7 +65,11 @@ LANGUAGE_MODELS = {
     "yo": {
         "name": "Yoruba",
         "providers": [
-            {"engine": "huggingface", "model": "facebook/mms-tts-yor"}
+            {
+                "engine": "huggingface",
+                "model": "facebook/mms-tts-yor",
+                "speaking_rate": 0.85,
+            }
         ],
         "stt_engine": "whisper",
         "stt_model": WHISPER,
@@ -278,24 +282,61 @@ LANGUAGE_MODELS = {
         "name": "Nigerian Pidgin",
         "providers": [
             {
-                "engine": "custom",
-                "model": "afriklingo/nigerian-pidgin-tts-v1",
-                "status": "CUSTOM_MODEL_REQUIRED",
+                "engine": "edge",
+                "model": "en-NG-AbeoNeural",
             },
             {
-                "engine": "azure",
-                "model": "en-NG-AbeoNeural",
+                "engine": "spark_tts",
+                "model": "9jaLingo/9jaLingo-TTS-African-ckpt-25k",
+                "device": "auto",
+                "speaker_id": "PP1F3",
+                "gender": "female",
+                "pitch": "moderate",
+                "speed": "moderate",
                 "fallback": True,
-                "status": "VERIFY_VOICE_AVAILABILITY",
             },
         ],
-        "stt_engine": "custom",
-        "stt_model": "afriklingo/nigerian-pidgin-stt-v1",
+        "stt_engine": "eko_stt",
+        "stt_model": "munasco/eko-stt-v1",
         "stt_language": "pcm",
         "stt_fallback": {
-            "engine": "whisper",
-            "model": WHISPER,
-            "language": None,
+            "engine": "peft_whisper",
+            "model": "Axiveri/NaijaVox-2.0",
+            "base_model": "openai/whisper-large-v3",
+            "language": "pcm",
+        },
+        "translation_model": None,
+        "translation_language": None,
+        "translation_status": "CUSTOM_MODEL_REQUIRED",
+    },
+
+    "pidgin": {
+        "name": "Nigerian Pidgin",
+        "alias_of": "pcm",
+        "providers": [
+            {
+                "engine": "edge",
+                "model": "en-NG-AbeoNeural",
+            },
+            {
+                "engine": "spark_tts",
+                "model": "9jaLingo/9jaLingo-TTS-African-ckpt-25k",
+                "device": "auto",
+                "speaker_id": "PP1F3",
+                "gender": "female",
+                "pitch": "moderate",
+                "speed": "moderate",
+                "fallback": True,
+            },
+        ],
+        "stt_engine": "eko_stt",
+        "stt_model": "munasco/eko-stt-v1",
+        "stt_language": "pcm",
+        "stt_fallback": {
+            "engine": "peft_whisper",
+            "model": "Axiveri/NaijaVox-2.0",
+            "base_model": "openai/whisper-large-v3",
+            "language": "pcm",
         },
         "translation_model": None,
         "translation_language": None,
